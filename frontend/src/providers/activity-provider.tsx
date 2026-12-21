@@ -19,8 +19,6 @@ interface RecordInput {
   httpStatus: number;
   remaining: number;
   source: ActivityEntry["source"];
-  userId?: string | null;
-  ipAddress?: string | null;
 }
 
 interface ActivityStats {

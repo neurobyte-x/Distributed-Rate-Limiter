@@ -50,8 +50,6 @@ const METHOD_TONE: Record<string, "emerald" | "sky" | "amber" | "rose" | "neutra
 const CHECK_SNIPPET = `curl -X POST http://localhost:8080/api/rate-limit/check \\
   -H "Content-Type: application/json" \\
   -d '{
-    "userId": "user-123",
-    "ipAddress": "10.10.10.10",
     "endpoint": "/api/payments"
   }'`;
 

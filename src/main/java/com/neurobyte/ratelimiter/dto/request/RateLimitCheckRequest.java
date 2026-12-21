@@ -1,17 +1,14 @@
 package com.neurobyte.ratelimiter.dto.request;
 
-import java.time.Instant;
-
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
 public class RateLimitCheckRequest {
-    private String userId;
-    private String ipAddress;
-
     @NotBlank
+    @Size(max = 2048)
+    @Pattern(regexp = "^/[\\p{Alnum}/._~!$&'()*+,;=:@%-]*$", message = "must be an absolute application path")
     private String endpoint;
-
-    private Instant timestamp;
 }

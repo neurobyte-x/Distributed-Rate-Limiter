@@ -394,7 +394,7 @@ export function RuleFormModal({
                         id="rule-refill"
                         type="number"
                         min="0.0001"
-                        step="0.1"
+                        step="any"
                         value={form.refillRatePerSecond}
                         onChange={(event) => set("refillRatePerSecond", event.target.value)}
                         invalid={Boolean(errors.refillRatePerSecond)}

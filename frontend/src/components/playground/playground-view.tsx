@@ -5,7 +5,6 @@ import {
   CircleAlert,
   CircleCheck,
   CircleSlash,
-  Clock3,
   History,
   RotateCcw,
   Send,
@@ -42,8 +41,6 @@ import { BurstPanel } from "./burst-panel";
 
 const DEFAULT_CONTEXT: PlaygroundContext = {
   endpoint: "/api/payments",
-  userId: "user-123",
-  ipAddress: "",
 };
 
 export function PlaygroundView() {
@@ -67,8 +64,6 @@ export function PlaygroundView() {
   const payload = useMemo(
     () => ({
       endpoint: context.endpoint.trim(),
-      userId: context.userId.trim() || undefined,
-      ipAddress: context.ipAddress.trim() || undefined,
     }),
     [context],
   );
@@ -80,8 +75,6 @@ export function PlaygroundView() {
         const parsed = JSON.parse(raw) as Partial<PlaygroundContext>;
         setContext((current) => ({
           endpoint: parsed.endpoint?.trim() || current.endpoint,
-          userId: parsed.userId ?? current.userId,
-          ipAddress: parsed.ipAddress ?? current.ipAddress,
         }));
         window.sessionStorage.removeItem("throttle-context");
       }
@@ -102,10 +95,7 @@ export function PlaygroundView() {
       const endpoint = sampleEndpoint(
         rule.scopeType === "ENDPOINT" ? rule.identifierValue : rule.endpointPattern,
       );
-      const identity =
-        rule.scopeType === "GLOBAL"
-          ? "global budget"
-          : `${rule.scopeType.toLowerCase()}: ${rule.identifierValue ?? "—"}`;
+      const identity = `${rule.scopeType.toLowerCase()} policy`;
       const key = `${endpoint}|${identity}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -115,16 +105,12 @@ export function PlaygroundView() {
         identity,
         context: {
           endpoint,
-          userId:
-            rule.scopeType === "USER" && rule.identifierValue ? rule.identifierValue : context.userId,
-          ipAddress:
-            rule.scopeType === "IP" && rule.identifierValue ? rule.identifierValue : context.ipAddress,
         },
       });
     }
 
     return result;
-  }, [enabledRules, context.userId, context.ipAddress]);
+  }, [enabledRules]);
 
   function recordOutcome(outcome: CheckOutcome, source: ActivityEntry["source"]) {
     record({
@@ -133,8 +119,6 @@ export function PlaygroundView() {
       algorithm: outcome.body?.algorithmUsed ?? "—",
       httpStatus: outcome.httpStatus,
       remaining: outcome.body?.remaining ?? 0,
-      userId: payload.userId ?? null,
-      ipAddress: payload.ipAddress ?? null,
       source,
     });
   }
@@ -194,8 +178,6 @@ export function PlaygroundView() {
   function restore(entry: ActivityEntry) {
     setContext({
       endpoint: entry.endpoint,
-      userId: entry.userId ?? "",
-      ipAddress: entry.ipAddress ?? "",
     });
     toast({
       title: "Context restored",
@@ -304,30 +286,8 @@ export function PlaygroundView() {
                 </datalist>
               </Field>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="User ID" htmlFor="pg-user">
-                  <Input
-                    id="pg-user"
-                    value={context.userId}
-                    onChange={(event) => setContext((current) => ({ ...current, userId: event.target.value }))}
-                    placeholder="user-123"
-                    autoComplete="off"
-                  />
-                </Field>
-                <Field label="IP address" htmlFor="pg-ip">
-                  <Input
-                    id="pg-ip"
-                    value={context.ipAddress}
-                    onChange={(event) => setContext((current) => ({ ...current, ipAddress: event.target.value }))}
-                    placeholder="10.10.10.10"
-                    autoComplete="off"
-                  />
-                </Field>
-              </div>
-
-              <p className="flex items-center gap-1.5 text-[10px] text-[var(--faint)]">
-                <Clock3 className="size-3" />
-                Timestamp is captured at send time. Empty identifiers are omitted.
+              <p className="rounded-lg border border-amber-500/20 bg-amber-500/[0.05] p-2.5 text-[10px] leading-relaxed text-[var(--muted)]">
+                The server supplies identity, client IP, and time. Local demo requests have no authenticated user, so matching USER policies return 401. Behind the console proxy, IP policies use its connection address.
               </p>
 
               {presets.length > 0 ? (
@@ -451,9 +411,6 @@ export function PlaygroundView() {
                                     : "amber"
                               }
                             />
-                            {entry.userId ? <span className="truncate">{entry.userId}</span> : null}
-                            {entry.userId && entry.ipAddress ? <span aria-hidden>·</span> : null}
-                            {entry.ipAddress ? <span className="truncate">{entry.ipAddress}</span> : null}
                             <span aria-hidden>·</span>
                             <span className="tabular">{formatRelativeTime(entry.at)}</span>
                             {now ? "" : ""}

@@ -1,7 +1,5 @@
 package com.neurobyte.ratelimiter.util;
 
-import java.time.Instant;
-
 import com.neurobyte.ratelimiter.dto.request.RateLimitCheckRequest;
 import com.neurobyte.ratelimiter.dto.request.RateLimitRuleUpsertRequest;
 import com.neurobyte.ratelimiter.dto.response.RateLimitCheckResponse;
@@ -45,12 +43,13 @@ public final class DtoMapper {
                 .build();
     }
 
-    public static RequestContext toContext(RateLimitCheckRequest request) {
+    public static RequestContext toContext(RateLimitCheckRequest request, String userId, String ipAddress,
+            java.time.Instant timestamp) {
         return RequestContext.builder()
-                .userId(request.getUserId())
-                .ipAddress(request.getIpAddress())
+                .userId(userId)
+                .ipAddress(ipAddress)
                 .endpoint(request.getEndpoint())
-                .timestamp(request.getTimestamp() == null ? Instant.now() : request.getTimestamp())
+                .timestamp(timestamp)
                 .build();
     }
 

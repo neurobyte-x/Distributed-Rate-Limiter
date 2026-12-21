@@ -25,8 +25,6 @@ export function QuickCheck({ className }: { className?: string }) {
   const { rules } = useRules();
   const { record } = useActivity();
   const [endpoint, setEndpoint] = useState("/api/payments");
-  const [userId, setUserId] = useState("user-123");
-  const [ipAddress, setIpAddress] = useState("");
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<CheckOutcome | null>(null);
 
@@ -37,14 +35,10 @@ export function QuickCheck({ className }: { className?: string }) {
 
   function autofill() {
     const endpointPattern = rules.find((rule) => rule.enabled && rule.endpointPattern)?.endpointPattern;
-    const userRule = rules.find((rule) => rule.enabled && rule.scopeType === "USER" && rule.identifierValue);
-    const ipRule = rules.find((rule) => rule.enabled && rule.scopeType === "IP" && rule.identifierValue);
 
     if (endpointPattern) {
       setEndpoint(endpointPattern.replace(/\/\*\*$/, "/payments").replace(/\*+$/, "payments"));
     }
-    if (userRule?.identifierValue) setUserId(userRule.identifierValue);
-    if (ipRule?.identifierValue) setIpAddress(ipRule.identifierValue);
   }
 
   async function onSubmit(event: FormEvent) {
@@ -54,8 +48,6 @@ export function QuickCheck({ className }: { className?: string }) {
     setPending(true);
     const result = await checkRateLimit({
       endpoint: endpoint.trim(),
-      userId: userId.trim() || undefined,
-      ipAddress: ipAddress.trim() || undefined,
     });
     setOutcome(result);
     setPending(false);
@@ -67,8 +59,6 @@ export function QuickCheck({ className }: { className?: string }) {
         algorithm: result.body.algorithmUsed,
         httpStatus: result.httpStatus,
         remaining: result.body.remaining,
-        userId: userId.trim() || null,
-        ipAddress: ipAddress.trim() || null,
         source: "dashboard",
       });
     } else {
@@ -78,8 +68,6 @@ export function QuickCheck({ className }: { className?: string }) {
         algorithm: "—",
         httpStatus: result.httpStatus,
         remaining: 0,
-        userId: userId.trim() || null,
-        ipAddress: ipAddress.trim() || null,
         source: "dashboard",
       });
     }
@@ -89,7 +77,7 @@ export function QuickCheck({ className }: { className?: string }) {
     try {
       window.sessionStorage.setItem(
         "throttle-context",
-        JSON.stringify({ endpoint, userId, ipAddress }),
+        JSON.stringify({ endpoint }),
       );
     } catch {
       /* ignore */
@@ -143,26 +131,7 @@ export function QuickCheck({ className }: { className?: string }) {
             </div>
           </Field>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="User ID" htmlFor="quick-user" hint="Used by USER-scoped rules">
-              <Input
-                id="quick-user"
-                value={userId}
-                onChange={(event) => setUserId(event.target.value)}
-                placeholder="user-123"
-                autoComplete="off"
-              />
-            </Field>
-            <Field label="IP address" htmlFor="quick-ip" hint="Used by IP-scoped rules">
-              <Input
-                id="quick-ip"
-                value={ipAddress}
-                onChange={(event) => setIpAddress(event.target.value)}
-                placeholder="10.10.10.10"
-                autoComplete="off"
-              />
-            </Field>
-          </div>
+          <p className="text-[10px] leading-relaxed text-[var(--faint)]">Local demo checks have no authenticated user. USER rules return 401; IP rules see the local proxy connection address.</p>
 
           <div className="flex items-center justify-between gap-3">
             <button

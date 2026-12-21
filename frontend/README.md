@@ -19,6 +19,11 @@ health of the backend and Redis.
 The UI ships with a dark theme by default and a light theme toggle. Session activity is kept
 in the browser (`sessionStorage`); rules and counters stay in Redis via the backend.
 
+The local simulator sends only an endpoint. The server supplies identity, client IP, and
+time; the UI does not let callers choose them. Without a host-provided authenticated
+principal, matching USER rules return HTTP 401. In local Compose mode, IP rules see the
+Next.js proxy's backend connection address, so browser users share that IP-scoped bucket.
+
 ## Stack
 
 - Next.js 15 (App Router) + React 19
@@ -84,6 +89,10 @@ docker compose up --build
 - Console: `http://localhost:3000`
 - Backend: `http://localhost:8080`
 - Redis: `localhost:6379`
+
+Compose binds ports to loopback. `LOCAL_DEMO` has no authentication and should not be
+exposed to an untrusted network. A secured host integration must provide authentication
+and protect `/api/rules/**`; no credentials or identity provider are bundled.
 
 The image uses Next.js standalone output. Standalone is opt-in (`NEXT_OUTPUT=standalone`)
 because copying pnpm's symlinked store into `.next/standalone` can fail on Windows hosts;
