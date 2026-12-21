@@ -1,8 +1,8 @@
 package com.neurobyte.ratelimiter.service.impl;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.AntPathMatcher;
@@ -12,6 +12,7 @@ import com.neurobyte.ratelimiter.model.RateLimitDecision;
 import com.neurobyte.ratelimiter.model.RateLimitRule;
 import com.neurobyte.ratelimiter.model.RequestContext;
 import com.neurobyte.ratelimiter.model.ScopeType;
+import com.neurobyte.ratelimiter.exception.MissingUserIdentityException;
 import com.neurobyte.ratelimiter.service.RateLimitService;
 import com.neurobyte.ratelimiter.service.RuleService;
 import com.neurobyte.ratelimiter.strategy.RateLimitingStrategy;
@@ -31,8 +32,17 @@ public class RateLimitServiceImpl implements RateLimitService {
 
     @Override
     public RateLimitCheckResult check(RequestContext context) {
-        List<RateLimitRule> rules = ruleService.listRules().stream()
+        List<RateLimitRule> allRules = ruleService.listRules();
+        boolean requiresIdentity = allRules.stream().filter(RateLimitRule::isEnabled)
+                .anyMatch(rule -> rule.getScopeType() == ScopeType.USER && context.getUserId() == null
+                        && (rule.getEndpointPattern() == null || rule.getEndpointPattern().isBlank()
+                                || pathMatcher.match(rule.getEndpointPattern(), context.getEndpoint())));
+        if (requiresIdentity) throw new MissingUserIdentityException();
+
+        List<RateLimitRule> rules = allRules.stream()
                 .filter(RateLimitRule::isEnabled)
+                .filter(rule -> rule.getEndpointPattern() == null || rule.getEndpointPattern().isBlank()
+                        || pathMatcher.match(rule.getEndpointPattern(), context.getEndpoint()))
                 .filter(rule -> matchesRule(rule, context))
                 .toList();
 
@@ -88,8 +98,8 @@ public class RateLimitServiceImpl implements RateLimitService {
 
         return switch (rule.getScopeType()) {
             case GLOBAL -> true;
-            case USER -> rule.getIdentifierValue().equals(context.getUserId());
-            case IP -> rule.getIdentifierValue().equals(context.getIpAddress());
+            case USER -> Objects.equals(rule.getIdentifierValue(), context.getUserId());
+            case IP -> Objects.equals(rule.getIdentifierValue(), context.getIpAddress());
             case ENDPOINT -> endpointScopeMatch(rule, context);
         };
     }

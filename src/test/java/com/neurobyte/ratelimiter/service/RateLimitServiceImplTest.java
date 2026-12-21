@@ -1,6 +1,7 @@
 package com.neurobyte.ratelimiter.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +20,7 @@ import com.neurobyte.ratelimiter.model.RateLimitDecision;
 import com.neurobyte.ratelimiter.model.RateLimitRule;
 import com.neurobyte.ratelimiter.model.RequestContext;
 import com.neurobyte.ratelimiter.model.ScopeType;
+import com.neurobyte.ratelimiter.exception.MissingUserIdentityException;
 import com.neurobyte.ratelimiter.service.impl.RateLimitServiceImpl;
 import com.neurobyte.ratelimiter.strategy.RateLimitingStrategy;
 import com.neurobyte.ratelimiter.strategy.RateLimitingStrategyFactory;
@@ -50,6 +52,13 @@ class RateLimitServiceImplTest {
 
         assertThat(result.isAllowed()).isTrue();
         assertThat(result.getAlgorithmUsed()).isEqualTo("NONE");
+    }
+
+    @Test
+    void shouldRejectMatchingUserRuleWithoutAuthenticatedIdentity() {
+        when(ruleService.listRules()).thenReturn(List.of(enabledUserRule()));
+        RequestContext anonymous = RequestContext.builder().endpoint("/api/payments").build();
+        assertThatThrownBy(() -> service.check(anonymous)).isInstanceOf(MissingUserIdentityException.class);
     }
 
     @Test

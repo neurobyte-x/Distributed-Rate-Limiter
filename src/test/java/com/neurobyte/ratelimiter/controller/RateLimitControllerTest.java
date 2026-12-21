@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -18,6 +19,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.neurobyte.ratelimiter.model.RateLimitCheckResult;
 import com.neurobyte.ratelimiter.model.RateLimitDecision;
 import com.neurobyte.ratelimiter.service.RateLimitService;
+import com.neurobyte.ratelimiter.util.ClientIpResolver;
+import java.time.Clock;
+import java.time.Instant;
 
 @WebMvcTest(controllers = RateLimitController.class)
 class RateLimitControllerTest {
@@ -27,6 +31,17 @@ class RateLimitControllerTest {
 
     @MockBean
     private RateLimitService rateLimitService;
+
+    @MockBean
+    private ClientIpResolver clientIpResolver;
+
+    @MockBean
+    private Clock clock;
+
+    @BeforeEach
+    void setServerTime() {
+        when(clock.instant()).thenReturn(Instant.now());
+    }
 
     @Test
     void shouldReturnOkWhenAllowed() throws Exception {
@@ -52,7 +67,6 @@ class RateLimitControllerTest {
 
         String body = """
                 {
-                  "userId": "user123",
                   "endpoint": "/api/payments"
                 }
                 """;
@@ -79,7 +93,6 @@ class RateLimitControllerTest {
 
         String body = """
                 {
-                  "userId": "user123",
                   "endpoint": "/api/payments"
                 }
                 """;

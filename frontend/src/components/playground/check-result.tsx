@@ -30,8 +30,6 @@ import {
 } from "@/components/ui/primitives";
 
 export interface PlaygroundContext {
-  userId: string;
-  ipAddress: string;
   endpoint: string;
 }
 
@@ -127,16 +125,6 @@ export function CheckResult({
                   <span className="min-w-0 truncate font-mono text-[11px] text-[var(--text)]">
                     {context.endpoint}
                   </span>
-                  {context.userId ? (
-                    <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)]">
-                      user:{context.userId}
-                    </span>
-                  ) : null}
-                  {context.ipAddress ? (
-                    <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)]">
-                      ip:{context.ipAddress}
-                    </span>
-                  ) : null}
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">

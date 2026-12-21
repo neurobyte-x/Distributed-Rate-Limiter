@@ -54,12 +54,20 @@ public class RuleServiceImpl implements RuleService {
     }
 
     private void validateRule(RateLimitRule rule) {
+        if (rule.getAlgorithmType() == null || rule.getScopeType() == null) {
+            throw new InvalidRuleException("algorithmType and scopeType are required");
+        }
         if (rule.getScopeType() != ScopeType.GLOBAL && (rule.getIdentifierValue() == null || rule.getIdentifierValue().isBlank())) {
             throw new InvalidRuleException("identifierValue is required for non-global scopes");
         }
+        if (rule.getIdentifierValue() != null && rule.getIdentifierValue().length() > 512
+                || rule.getEndpointPattern() != null && rule.getEndpointPattern().length() > 512) {
+            throw new InvalidRuleException("Rule identifiers and endpoint patterns must not exceed 512 characters");
+        }
 
         if (rule.getAlgorithmType() == AlgorithmType.TOKEN_BUCKET) {
-            if (rule.getRefillRatePerSecond() == null || rule.getRefillRatePerSecond() <= 0) {
+            if (rule.getRefillRatePerSecond() == null || !Double.isFinite(rule.getRefillRatePerSecond())
+                    || rule.getRefillRatePerSecond() <= 0) {
                 throw new InvalidRuleException("refillRatePerSecond must be set and > 0 for TOKEN_BUCKET");
             }
             if (rule.getBurstCapacity() == null || rule.getBurstCapacity() <= 0) {

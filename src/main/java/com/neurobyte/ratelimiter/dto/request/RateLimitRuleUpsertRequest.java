@@ -5,6 +5,7 @@ import com.neurobyte.ratelimiter.model.ScopeType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -28,7 +29,9 @@ public class RateLimitRuleUpsertRequest {
     @NotNull
     private ScopeType scopeType;
 
+    @Size(max = 512)
     private String identifierValue;
+    @Size(max = 512)
     private String endpointPattern;
     private boolean enabled = true;
 }

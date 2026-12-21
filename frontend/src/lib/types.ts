@@ -33,10 +33,7 @@ export interface RuleInput {
 }
 
 export interface RateLimitCheckRequest {
-  userId?: string;
-  ipAddress?: string;
   endpoint: string;
-  timestamp?: string;
 }
 
 export interface RuleEvaluation {
@@ -97,8 +94,6 @@ export interface ActivityEntry {
   algorithm: string;
   httpStatus: number;
   remaining: number;
-  userId?: string | null;
-  ipAddress?: string | null;
   source: "dashboard" | "playground" | "burst";
 }
 

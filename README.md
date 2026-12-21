@@ -1,4 +1,4 @@
-﻿# Distributed Rate Limiter
+# Distributed Rate Limiter
 
 A production-style distributed rate limiter built with Spring Boot and Redis.
 It supports multiple algorithms, scoped rules, and centralized enforcement for multi-instance deployments.
@@ -69,7 +69,7 @@ From the project root:
 docker compose up --build
 ```
 
-Services:
+Local demo services (bound to loopback only):
 
 - Console: `http://localhost:3000`
 - App: `http://localhost:8080`
@@ -225,8 +225,6 @@ Use the same payload shape as create.
 curl -X POST http://localhost:8080/api/rate-limit/check \
 	-H "Content-Type: application/json" \
 	-d '{
-		"userId": "user-123",
-		"ipAddress": "10.10.10.10",
 		"endpoint": "/api/payments"
 	}'
 ```
@@ -262,11 +260,37 @@ Notes:
 - Testcontainers failures:
 	- Ensure Docker Desktop is running and accessible from your shell.
 
+## Security modes
+
+The default `LOCAL_DEMO` mode is intentionally unauthenticated to preserve the local
+console and rule-management workflow. Compose binds the console, backend, and Redis ports
+to `127.0.0.1`; do not expose these ports to an untrusted network. This mode is a local
+demonstration, not production access control.
+
+`SECURED_INTEGRATION` is for embedding the limiter in a host application. The host must
+provide Spring Security authentication and an authorization filter chain that protects
+`/api/rules/**` for administrators. When this application supplies the fallback chain,
+rule management requires `ROLE_ADMIN` and other API calls require authentication. No
+identity provider, account, password, or token scheme is included here. The limiter uses
+the trusted `Authentication.getName()` value for USER rules. A matching USER rule without
+an authenticated principal returns HTTP 401 with a stable error body.
+
+The check request accepts only `endpoint`; identity and time are server-derived. The
+backend uses the socket peer as client IP by default and ignores forwarded headers. To
+trust a reverse proxy, set `RATE_LIMITER_TRUSTED_PROXY_CIDRS` to explicit comma-separated
+CIDRs. Configure the proxy to overwrite/append `X-Forwarded-For` correctly, and ensure
+direct access cannot bypass that proxy. Do not enable forwarded-header trust for arbitrary
+clients. The Next.js local console proxy causes IP policies to see its backend connection
+address, so local browser users share that IP bucket.
+
+All JSON request DTOs reject unknown properties. Errors use the `ApiErrorResponse` shape;
+unexpected server failures are logged server-side and return a generic message.
+
 ## Production Notes
 
 - The project demonstrates algorithm behavior and distributed coordination via Redis.
 - For production hardening, consider:
-	- authentication/authorization on rule management endpoints
+	- host-provided authentication and role-based authorization for rule management
 	- metrics/alerts and dashboarding
 	- Redis HA setup and persistence policies
 	- load tests and chaos testing
