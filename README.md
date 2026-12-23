@@ -286,6 +286,33 @@ address, so local browser users share that IP bucket.
 All JSON request DTOs reject unknown properties. Errors use the `ApiErrorResponse` shape;
 unexpected server failures are logged server-side and return a generic message.
 
+## Rule precedence and Redis keys
+
+All enabled rules that match a request are evaluated. Evaluation order is deterministic:
+USER, then IP, then ENDPOINT, then GLOBAL; rules within one scope are ordered by ascending
+rule ID. The request is blocked if any matching rule blocks. The first blocking rule in
+that order supplies the top-level algorithm, remaining count, and retry guidance, while
+the response retains the complete per-rule evaluation breakdown. No priority field is
+used, so existing rule payloads and stored rules need no schema migration.
+
+Runtime keys use the `ratelimiter:v2:<sha256>` namespace. The digest is computed from
+length-prefixed UTF-8 fields for tenant namespace, rule ID, scope, canonical identity,
+and endpoint pattern. Length framing prevents delimiter ambiguity; hashing keeps keys
+bounded and avoids leaking raw user/IP/path values in Redis key listings. The default
+tenant namespace is `default` because this application has no tenant model; callers may
+use the key utility overload with an explicit namespace when tenancy is introduced.
+IPv4 and IPv6 values are canonicalized as address literals; endpoint and user values are
+otherwise preserved before hashing.
+
+The v2 namespace intentionally does not read old unsuffixed runtime keys. Existing fixed
+window counters, sliding-window log sorted sets, sliding-window counter values, and token
+bucket hashes therefore become inactive after deployment; their configured TTLs clean
+them up naturally. Rule records remain in `ratelimiter:rules`. A local development reset
+may use `docker compose down -v` to clear Redis. Production deployments must plan a
+controlled cutover or explicit cleanup; do not assume live quota state is migrated.
+Deleting a rule still deletes only its rule record, so that rule's old runtime keys expire
+according to their algorithm TTLs. There is no runtime reset API in this milestone.
+
 ## Production Notes
 
 - The project demonstrates algorithm behavior and distributed coordination via Redis.

@@ -3,6 +3,7 @@ package com.neurobyte.ratelimiter.service.impl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Comparator;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.AntPathMatcher;
@@ -44,6 +45,8 @@ public class RateLimitServiceImpl implements RateLimitService {
                 .filter(rule -> rule.getEndpointPattern() == null || rule.getEndpointPattern().isBlank()
                         || pathMatcher.match(rule.getEndpointPattern(), context.getEndpoint()))
                 .filter(rule -> matchesRule(rule, context))
+                .sorted(Comparator.comparingInt((RateLimitRule rule) -> precedence(rule.getScopeType()))
+                        .thenComparing(RateLimitRule::getRuleId, Comparator.nullsLast(String::compareTo)))
                 .toList();
 
         if (rules.isEmpty()) {
@@ -88,6 +91,15 @@ public class RateLimitServiceImpl implements RateLimitService {
                 .message("Request allowed")
                 .decisions(decisions)
                 .build();
+    }
+
+    private int precedence(ScopeType scopeType) {
+        return switch (scopeType) {
+            case USER -> 0;
+            case IP -> 1;
+            case ENDPOINT -> 2;
+            case GLOBAL -> 3;
+        };
     }
 
     private boolean matchesRule(RateLimitRule rule, RequestContext context) {
