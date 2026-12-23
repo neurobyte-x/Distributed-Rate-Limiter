@@ -1,87 +1,112 @@
 package com.neurobyte.ratelimiter.strategy;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
-import java.time.Instant;
-
-import org.junit.jupiter.api.BeforeEach;
+import static org.assertj.core.api.Assertions.within;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.StringRedisTemplate;
-
-import com.neurobyte.ratelimiter.config.RedisIntegrationTestBase;
+import com.neurobyte.ratelimiter.config.RedisScriptTestSupport;
 import com.neurobyte.ratelimiter.model.AlgorithmType;
-import com.neurobyte.ratelimiter.model.RateLimitDecision;
-import com.neurobyte.ratelimiter.model.RateLimitRule;
-import com.neurobyte.ratelimiter.model.RequestContext;
-import com.neurobyte.ratelimiter.model.ScopeType;
-import com.neurobyte.ratelimiter.strategy.impl.TokenBucketStrategy;
 
-@SpringBootTest
-class TokenBucketStrategyTest extends RedisIntegrationTestBase {
-
-    @Autowired
-    private TokenBucketStrategy strategy;
-
-    @Autowired
-    private StringRedisTemplate redisTemplate;
-
-    @BeforeEach
-    void clean() {
-        redisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
+class TokenBucketStrategyTest extends RedisScriptTestSupport {
+    @Test
+    void accumulatesFractionalTokensAndBlocksUntilOneTokenIsAvailable() {
+        var rule = rule(AlgorithmType.TOKEN_BUCKET);
+        var strategy = strategy(rule.getAlgorithmType(), clock);
+        String key = key(rule);
+        assertThat(strategy.evaluate(rule, context).getRemaining()).isEqualTo(1);
+        assertThat(expiry(key)).isEqualTo(BASE + 2_000);
+        assertThat(strategy.evaluate(rule, context).getRemaining()).isZero();
+        assertThat(tokens(key)).isZero();
+        assertThat(expiry(key)).isEqualTo(BASE + 4_000);
+        at(500);
+        var quarter = strategy.evaluate(rule, context);
+        assertThat(quarter.isAllowed()).isFalse();
+        assertThat(quarter.getRetryAfterSeconds()).isEqualTo(2);
+        assertThat(tokens(key)).isEqualTo(0.25);
+        assertThat(expiry(key)).isEqualTo(BASE + 4_000);
+        at(1_000);
+        assertThat(strategy.evaluate(rule, context).getRetryAfterSeconds()).isEqualTo(1);
+        assertThat(tokens(key)).isEqualTo(0.5);
+        assertThat(expiry(key)).isEqualTo(BASE + 4_000);
+        at(1_500);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        assertThat(tokens(key)).isEqualTo(0.75);
+        assertThat(expiry(key)).isEqualTo(BASE + 4_000);
+        at(2_000);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isTrue();
+        assertThat(tokens(key)).isZero();
+        assertThat(expiry(key)).isEqualTo(BASE + 6_000);
     }
 
     @Test
-    void shouldConsumeBurstAndBlockWhenEmpty() {
-        RateLimitRule rule = baseRule();
-        RequestContext t0 = context("2026-01-01T00:00:00Z");
-
-        RateLimitDecision first = strategy.evaluate(rule, t0);
-        RateLimitDecision second = strategy.evaluate(rule, t0);
-        RateLimitDecision blocked = strategy.evaluate(rule, t0);
-
-        assertThat(first.isAllowed()).isTrue();
-        assertThat(second.isAllowed()).isTrue();
-        assertThat(blocked.isAllowed()).isFalse();
+    void expiresOnlyWhenCompletelyRefilledThenStartsWithFullCapacity() {
+        var rule = rule(AlgorithmType.TOKEN_BUCKET);
+        var strategy = strategy(rule.getAlgorithmType(), clock);
+        String key = key(rule);
+        strategy.evaluate(rule, context);
+        strategy.evaluate(rule, context);
+        at(3_999);
+        assertThat(redis.hasKey(key)).isTrue();
+        assertThat(expiry(key)).isEqualTo(BASE + 4_000);
+        at(4_000);
+        assertThat(redis.hasKey(key)).isFalse();
+        assertThat(strategy.evaluate(rule, context).getRemaining()).isEqualTo(1);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isTrue();
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
     }
 
     @Test
-    void shouldRefillOverTime() {
-        RateLimitRule rule = baseRule();
-
-        RequestContext t0 = context("2026-01-01T00:00:00Z");
-        strategy.evaluate(rule, t0);
-        strategy.evaluate(rule, t0);
-        RateLimitDecision blocked = strategy.evaluate(rule, t0);
-
-        RequestContext t2 = context("2026-01-01T00:00:02Z");
-        RateLimitDecision allowedAfterRefill = strategy.evaluate(rule, t2);
-
-        assertThat(blocked.isAllowed()).isFalse();
-        assertThat(allowedAfterRefill.isAllowed()).isTrue();
+    void capsRefillEvenWhenStateIsRetainedForALongIdlePeriod() {
+        var rule = rule(AlgorithmType.TOKEN_BUCKET);
+        var strategy = strategy(rule.getAlgorithmType(), clock);
+        String key = key(rule);
+        strategy.evaluate(rule, context);
+        strategy.evaluate(rule, context);
+        redis.persist(key);
+        at(100_000);
+        assertThat(strategy.evaluate(rule, context).getRemaining()).isEqualTo(1);
+        assertThat(tokens(key)).isEqualTo(1.0);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isTrue();
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
     }
 
-    private RequestContext context(String isoTime) {
-        return RequestContext.builder()
-                .userId("premium-user")
-                .endpoint("/api/payments")
-                .timestamp(Instant.parse(isoTime))
-                .build();
+    @Test
+    void roundsExpiryUpAndWaitsForMillisecondPrecision() {
+        var rule = rule(AlgorithmType.TOKEN_BUCKET);
+        rule.setBurstCapacity(1L);
+        rule.setRefillRatePerSecond(3.0);
+        var strategy = strategy(rule.getAlgorithmType(), clock);
+        String key = key(rule);
+        strategy.evaluate(rule, context);
+        assertThat(expiry(key)).isEqualTo(BASE + 334);
+        clock.atMicros(BASE * 1000 + 999);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        assertThat(tokens(key)).isZero();
+        at(333);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        assertThat(tokens(key)).isCloseTo(0.999, within(1e-12));
+        assertThat(expiry(key)).isEqualTo(BASE + 334);
+        at(334);
+        assertThat(redis.hasKey(key)).isFalse();
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isTrue();
     }
 
-    private RateLimitRule baseRule() {
-        return RateLimitRule.builder()
-                .ruleId("tb-rule")
-                .algorithmType(AlgorithmType.TOKEN_BUCKET)
-                .limit(1)
-                .windowSizeSeconds(1)
-                .refillRatePerSecond(1.0)
-                .burstCapacity(2L)
-                .scopeType(ScopeType.USER)
-                .identifierValue("premium-user")
-                .endpointPattern("/api/payments")
-                .enabled(true)
-                .build();
+    @Test
+    void clockRollbackDoesNotCreditTheSameElapsedTimeTwice() {
+        var rule = rule(AlgorithmType.TOKEN_BUCKET);
+        var strategy = strategy(rule.getAlgorithmType(), clock);
+        String key = key(rule);
+        at(1_000);
+        strategy.evaluate(rule, context);
+        strategy.evaluate(rule, context);
+        at(500);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        assertThat(hashLong(key, "last")).isEqualTo(BASE + 1_000);
+        assertThat(tokens(key)).isZero();
+        assertThat(expiry(key)).isEqualTo(BASE + 5_000);
+        at(1_000);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        at(2_000);
+        assertThat(strategy.evaluate(rule, context).isAllowed()).isFalse();
+        assertThat(tokens(key)).isEqualTo(0.5);
     }
 }

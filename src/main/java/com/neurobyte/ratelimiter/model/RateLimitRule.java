@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class RateLimitRule {
     private String ruleId;
+    private String runtimeGeneration;
     private AlgorithmType algorithmType;
     private long limit;
     private long windowSizeSeconds;
