@@ -116,6 +116,34 @@ class RateLimitServiceImplTest {
         assertThat(result.getDecisions()).hasSize(2);
     }
 
+    @Test
+    void sortsMatchingRulesByScopeThenRuleIdAndUsesFirstBlockDeterministically() {
+        RateLimitRule global = rule("global-z", ScopeType.GLOBAL, null);
+        RateLimitRule endpoint = rule("endpoint-a", ScopeType.ENDPOINT, "/api/**");
+        RateLimitRule ip = rule("ip-a", ScopeType.IP, "10.0.0.1");
+        RateLimitRule userZ = rule("user-z", ScopeType.USER, "user123");
+        RateLimitRule userA = rule("user-a", ScopeType.USER, "user123");
+        when(ruleService.listRules()).thenReturn(List.of(global, endpoint, ip, userZ, userA));
+        when(strategyFactory.getByAlgorithm(AlgorithmType.FIXED_WINDOW)).thenReturn(strategy);
+        when(strategy.evaluate(any(), any())).thenAnswer(invocation -> {
+            RateLimitRule evaluated = invocation.getArgument(0);
+            return RateLimitDecision.builder().ruleId(evaluated.getRuleId()).algorithm("FIXED_WINDOW")
+                    .allowed(false).remaining(0).retryAfterSeconds(evaluated.getRuleId().equals("user-a") ? 3 : 9)
+                    .message("blocked").build();
+        });
+
+        RateLimitCheckResult result = service.check(baseContext());
+
+        assertThat(result.getDecisions()).extracting(RateLimitDecision::getRuleId)
+                .containsExactly("user-a", "user-z", "ip-a", "endpoint-a", "global-z");
+        assertThat(result.getRetryAfterSeconds()).isEqualTo(3);
+    }
+
+    private RateLimitRule rule(String id, ScopeType scope, String identifier) {
+        return RateLimitRule.builder().ruleId(id).algorithmType(AlgorithmType.FIXED_WINDOW).limit(1)
+                .windowSizeSeconds(60).scopeType(scope).identifierValue(identifier).enabled(true).build();
+    }
+
     private RequestContext baseContext() {
         return RequestContext.builder()
                 .userId("user123")
