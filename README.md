@@ -315,6 +315,75 @@ according to their algorithm TTLs. There is no runtime reset API in this milesto
 
 ## Production Notes
 
+### Redis time and lifecycle (Milestone 3)
+
+All four Lua scripts obtain Redis TIME atomically and truncate microseconds to integer
+milliseconds. Application timestamps no longer influence enforcement. Redis clock jumps
+remain a limitation: this is a shared wall clock, not a monotonic clock. Token buckets
+clamp time to their stored last update to avoid duplicate refill after clock rollback.
+
+Fixed windows now use a hash with a window marker and expire at the exact window end.
+Blocked requests count as attempts as before, but never extend that boundary. Sliding
+logs prune scores at or before now minus the window, and expire at the newest accepted
+score plus the window, including on blocked checks. Sliding counters use one hash for
+current/previous counts and a window marker; counts from older windows are discarded.
+Current counts expire at the end of the following window; previous-only state expires
+at the current boundary. Weighting now uses milliseconds rather than whole seconds,
+retaining the existing floor approximation. Retry for counters is conservative: the
+next boundary. Token buckets preserve fractional tokens internally and calculate retry
+in Lua; expiration is the rounded-up time at which the bucket would become full.
+
+Every successful create/update persists a new runtimeGeneration UUID. Updates, including
+no-op PUTs and re-enabling, intentionally reset quota. Deleted rules stop matching, and
+orphan state expires naturally. In-flight checks with an older rule snapshot can still
+consume its old generation. Concurrent rule edits remain last-write-wins.
+
+The key digest now includes a redis-time-v1 layout marker and generation (legacy for
+records without that field). This isolates new hash layouts from existing scalar keys.
+Deployments reset runtime quota once; stored rules survive. Stop all old instances before
+cutover: mixed versions enforce separate budgets. No automatic production-state migration
+or reset API is provided. Old keys retain their existing TTLs. The local destructive reset
+documented above is optional and deletes rules too.
+
+### Milestone 3 test coverage and execution
+
+The four strategy test classes cover exact window cutoffs, pruning, stale markers,
+fractional refill, capacity limits, retry rounding, and expiration deadlines.
+
+Boundary tests use a test-only `ControlledRedisTime` template to replace exactly one
+Lua TIME expression with a fixed seconds/microseconds reply. The production script body,
+arguments, key operations, and PEXPIREAT calls still execute against Redis 7.2 in
+Testcontainers. Deadlines are inspected using
+[PEXPIRETIME](https://redis.io/docs/latest/commands/pexpiretime/).
+Advancing the test clock expires due test keys explicitly through Redis; this models
+clock advancement, not Redis's background expiry scheduler. Tests use future timestamps
+so the container's real clock cannot expire deterministic fixtures. Tests that PERSIST
+state deliberately exercise stale-state checks independently of expiration.
+
+`RedisTimeAndAtomicityTest` separately runs unmodified scripts against native
+[Redis TIME](https://redis.io/docs/latest/commands/time/) with conflicting application
+timestamps. It checks natural idle expiry using bounded condition polling, without
+changing deadlines or deleting those keys. Its concurrency cases use two independent
+Redis connection factories and 16 gated workers making 64 checks against one budget of
+8, at fixed Redis time. This verifies shared-script atomicity, not two running HTTP
+application deployments.
+
+`RuleLifecycleIntegrationTest` uses the real Redis repository and service layer to
+cover generation persistence, changed/no-op/reverted configuration, algorithm changes,
+old snapshots, deletion with expiring orphan state, rejected updates, and legacy records.
+New fixtures use isolated UUID keys and clean up their own data instead of FLUSHALL.
+No clock override or reset endpoint is exposed in production.
+
+Run with Java 21, Maven, and a running Docker daemon:
+
+```bash
+mvn -Dtest=FixedWindowStrategyTest,SlidingWindowLogStrategyTest,SlidingWindowCounterStrategyTest,TokenBucketStrategyTest,RedisTimeAndAtomicityTest,RuleLifecycleIntegrationTest test
+mvn test
+```
+
+The repository still has no Maven wrapper. These tests have been written but have not
+been compiled or executed in the current environment, which lacks Java, Maven, and Docker.
+
 - The project demonstrates algorithm behavior and distributed coordination via Redis.
 - For production hardening, consider:
 	- host-provided authentication and role-based authorization for rule management

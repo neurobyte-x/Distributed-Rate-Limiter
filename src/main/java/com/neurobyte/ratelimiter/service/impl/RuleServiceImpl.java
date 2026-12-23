@@ -26,6 +26,7 @@ public class RuleServiceImpl implements RuleService {
     public RateLimitRule createRule(RateLimitRule rule) {
         validateRule(rule);
         rule.setRuleId(UUID.randomUUID().toString());
+        rule.setRuntimeGeneration(UUID.randomUUID().toString());
         return repository.save(rule);
     }
 
@@ -34,6 +35,7 @@ public class RuleServiceImpl implements RuleService {
         getRule(ruleId);
         validateRule(rule);
         rule.setRuleId(ruleId);
+        rule.setRuntimeGeneration(UUID.randomUUID().toString());
         return repository.save(rule);
     }
 

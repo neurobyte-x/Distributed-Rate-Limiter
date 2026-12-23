@@ -28,7 +28,9 @@ public final class RateLimitKeyUtil {
             case GLOBAL -> "all";
         };
         String endpointPattern = rule.getEndpointPattern() == null ? "" : rule.getEndpointPattern();
-        String digest = digest(tenantNamespace, rule.getRuleId(), rule.getScopeType().name(), identity, endpointPattern);
+        String digest = digest("redis-time-v1", tenantNamespace, rule.getRuleId(),
+                rule.getRuntimeGeneration() == null ? "legacy" : rule.getRuntimeGeneration(),
+                rule.getScopeType().name(), identity, endpointPattern);
         return KEY_NAMESPACE + ":" + digest;
     }
 
